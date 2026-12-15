@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "nexus_ai_inventory",
+  "version": "${version}",
+  "name": "Nexus AI Inventory",
+  "description": "Client-side inventory organization dashboard and command interface.",
+  "authors": ["Nexus AI Inventory Team"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "de.nexusai.inventory.NexusClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
