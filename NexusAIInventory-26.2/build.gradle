@@ -1,0 +1,73 @@
+plugins {
+    // 26.x: nicht-remappendes Loom (vorher: net.fabricmc.fabric-loom-remap)
+    id 'net.fabricmc.fabric-loom' version '1.17.21'
+    id 'maven-publish'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+loom {
+    splitEnvironmentSourceSets()
+    mods {
+        "nexus_ai_inventory" {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    // Keine "mappings"-Zeile und kein "modImplementation" mehr (unobfuskiertes Spiel)
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+processResources {
+    inputs.property "version", project.version
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 25
+    options.encoding = 'UTF-8'
+}
+
+jar {
+    from("LICENSE") {
+        rename { "${it}_${project.base.archivesName.get()}" }
+    }
+}
+
+// Logiktests ohne Minecraft: laufen mit "gradlew check" und damit auch bei "gradlew build"
+sourceSets {
+    logicTest {
+        java.srcDirs = ['tests']
+        compileClasspath += sourceSets.client.output
+        runtimeClasspath += sourceSets.client.output
+    }
+}
+
+def logicTest = tasks.register('logicTest', JavaExec) {
+    group = 'verification'
+    classpath = sourceSets.logicTest.runtimeClasspath
+    mainClass = 'de.nexusai.inventory.SortExecutionTest'
+}
+
+tasks.named('check') {
+    dependsOn logicTest
+}
