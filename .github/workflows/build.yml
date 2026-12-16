@@ -6,7 +6,9 @@ on:
       - 26.2
     paths:
       - '*.zip'
-  workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -24,34 +26,33 @@ jobs:
           distribution: temurin
           java-version: '25'
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Find uploaded ZIP
         id: zip
         shell: bash
         run: |
           ZIP=$(git diff-tree --no-commit-id --name-only -r "$GITHUB_SHA" \
             | grep -E '^[^/]+\.zip$' | tail -n 1)
-
           if [ -z "$ZIP" ]; then
             echo "Keine ZIP im Hauptverzeichnis gefunden."
             exit 1
           fi
-
           echo "file=$ZIP" >> "$GITHUB_OUTPUT"
           echo "Gefunden: $ZIP"
 
       - name: Extract project ZIP
+        shell: bash
         run: |
           mkdir -p /tmp/nexus-input
           unzip -q "${{ steps.zip.outputs.file }}" -d /tmp/nexus-input
-
           PROJECT=$(find /tmp/nexus-input -name gradlew -type f \
             -print -quit | xargs -r dirname)
-
           if [ -z "$PROJECT" ]; then
             echo "Kein Gradle-Projekt mit gradlew gefunden."
             exit 1
           fi
-
           rm -rf NexusAIInventory-26.2
           mkdir -p NexusAIInventory-26.2
           cp -a "$PROJECT"/. NexusAIInventory-26.2/
@@ -61,10 +62,36 @@ jobs:
         working-directory: NexusAIInventory-26.2
         run: ./gradlew clean build
 
-      - name: Upload all JAR files
+      - name: Copy JARs to repository root
+        shell: bash
+        run: |
+          shopt -s nullglob
+          JARS=(NexusAIInventory-26.2/build/libs/*.jar)
+          if [ ${#JARS[@]} -eq 0 ]; then
+            echo "Keine JAR-Dateien gefunden."
+            exit 1
+          fi
+          rm -f nexus-ai-inventory-*.jar
+          cp "${JARS[@]}" .
+          ls -lh nexus-ai-inventory-*.jar
+
+      - name: Publish JARs to branch
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- 'nexus-ai-inventory-*.jar'
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish automatically built Minecraft 26.2 JARs"
+            git push origin HEAD:26.2
+          else
+            echo "Keine Änderungen an den JAR-Dateien."
+          fi
+
+      - name: Upload JAR artifacts
         uses: actions/upload-artifact@v4
         with:
           name: NexusAIInventory-26.2-JARs
-          path: NexusAIInventory-26.2/build/libs/*.jar
+          path: nexus-ai-inventory-*.jar
           if-no-files-found: error
           retention-days: 30
