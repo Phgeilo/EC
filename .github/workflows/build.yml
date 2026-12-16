@@ -1,12 +1,12 @@
-name: NexusAIInventory Build
+name: NexusAIInventory Automatic Build
 
 on:
   push:
     branches:
       - 26.2
-  pull_request:
-    branches:
-      - 26.2
+    paths:
+      - '*.zip'
+  workflow_dispatch:
 
 jobs:
   build:
@@ -15,6 +15,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - name: Set up Java 25
         uses: actions/setup-java@v4
@@ -22,19 +24,47 @@ jobs:
           distribution: temurin
           java-version: '25'
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Find uploaded ZIP
+        id: zip
+        shell: bash
+        run: |
+          ZIP=$(git diff-tree --no-commit-id --name-only -r "$GITHUB_SHA" \
+            | grep -E '^[^/]+\.zip$' | tail -n 1)
 
-      - name: Run tests and build
+          if [ -z "$ZIP" ]; then
+            echo "Keine ZIP im Hauptverzeichnis gefunden."
+            exit 1
+          fi
+
+          echo "file=$ZIP" >> "$GITHUB_OUTPUT"
+          echo "Gefunden: $ZIP"
+
+      - name: Extract project ZIP
+        run: |
+          mkdir -p /tmp/nexus-input
+          unzip -q "${{ steps.zip.outputs.file }}" -d /tmp/nexus-input
+
+          PROJECT=$(find /tmp/nexus-input -name gradlew -type f \
+            -print -quit | xargs -r dirname)
+
+          if [ -z "$PROJECT" ]; then
+            echo "Kein Gradle-Projekt mit gradlew gefunden."
+            exit 1
+          fi
+
+          rm -rf NexusAIInventory-26.2
+          mkdir -p NexusAIInventory-26.2
+          cp -a "$PROJECT"/. NexusAIInventory-26.2/
+          chmod +x NexusAIInventory-26.2/gradlew
+
+      - name: Build and test
         working-directory: NexusAIInventory-26.2
         run: ./gradlew clean build
 
-      - name: Upload JAR files
+      - name: Upload all JAR files
         uses: actions/upload-artifact@v4
         with:
           name: NexusAIInventory-26.2-JARs
-          path: |
-            NexusAIInventory-26.2/build/libs/nexus-ai-inventory-0.3.0+mc26.2.jar
-            NexusAIInventory-26.2/build/libs/nexus-ai-inventory-0.3.0+mc26.2-sources.jar
+          path: NexusAIInventory-26.2/build/libs/*.jar
           if-no-files-found: error
           retention-days: 30
