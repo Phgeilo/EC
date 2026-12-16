@@ -28,3 +28,13 @@ jobs:
       - name: Run tests and build
         working-directory: NexusAIInventory-26.2
         run: ./gradlew clean build
+
+      - name: Upload JAR files
+        uses: actions/upload-artifact@v4
+        with:
+          name: NexusAIInventory-26.2-JARs
+          path: |
+            NexusAIInventory-26.2/build/libs/nexus-ai-inventory-0.3.0+mc26.2.jar
+            NexusAIInventory-26.2/build/libs/nexus-ai-inventory-0.3.0+mc26.2-sources.jar
+          if-no-files-found: error
+          retention-days: 30
