@@ -5,19 +5,18 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.IntStream;
 
 /** Vorschau und Steuerung. Geklickt wird erst nach "Sortieren" und "Bestätigen". */
 final class NexusSortPreviewScreen extends Screen {
     private static final int PANEL_WIDTH = 316;
     private static final int PANEL_HEIGHT = 232;
     private static final int PITCH = 17;
-    private static final int ROWS_PER_PAGE = 5;
 
     private final AbstractContainerScreen<?> parent;
     private final boolean inventory;
@@ -28,6 +27,7 @@ final class NexusSortPreviewScreen extends Screen {
     private List<SortPlanner.Move> moves;
     private SortExecutor executor;
     private String message = "";
+    private int estimatedClicks = -1;
     private boolean confirm;
     private int confirmWait;
     private int page;
@@ -54,7 +54,7 @@ final class NexusSortPreviewScreen extends Screen {
 
         profileButton = addRenderableWidget(Button.builder(Component.literal("Profil"), b -> {
             NexusConfig config = NexusClient.config();
-            config.setProfile(config.profile().next());
+            config.cycleProfile();
             refresh("");
         }).bounds(left + 8, top + 18, 160, 20).build());
         hotbarButton = null;
@@ -79,12 +79,30 @@ final class NexusSortPreviewScreen extends Screen {
         updateButtons();
     }
 
+    /** Kistengröße: 27 bei der Vanilla-Endertruhe, 54 bei größeren Endertruhen auf Servern. */
+    private int chestSize() {
+        return parent instanceof ContainerScreen chest ? chest.getMenu().getContainer().getContainerSize() : 27;
+    }
+
+    // Layout: Raster-Höhe hängt von der Zeilenzahl ab, der Rest rückt nach
+    private int gridRows() {
+        return (port.size() + 8) / 9;
+    }
+
+    private int statusTop() {
+        return 50 + gridRows() * 17 + 4;
+    }
+
+    private int listTop() {
+        return statusTop() + 22;
+    }
+
+    private int rowsPerPage() {
+        return Math.max(2, (205 - listTop()) / 10);
+    }
+
     private int[] slotIds() {
-        if (!inventory) {
-            return IntStream.range(0, 27).toArray();
-        }
-        // InventoryMenu: 9-35 Hauptinventar, 36-44 Hotbar. Rüstung und Offhand bleiben unberührt.
-        return IntStream.range(9, NexusClient.config().includeHotbar() ? 45 : 36).toArray();
+        return SlotLayout.ids(inventory, chestSize(), NexusClient.config().includeHotbar());
     }
 
     private void refresh(String note) {
@@ -95,6 +113,12 @@ final class NexusSortPreviewScreen extends Screen {
         SortPlanner.Plan plan = SortPlanner.plan(current);
         target = plan.target();
         moves = plan.moves();
+        estimatedClicks = -1;
+        try {
+            estimatedClicks = ClickPlanner.plan(current, target, port.bundleGroups()).size();
+        } catch (IllegalStateException e) {
+            // Wird beim Start der Sortierung mit Begründung gemeldet
+        }
         confirm = false;
         message = note.isEmpty() ? config.error() : note;
         turnPage(0);
@@ -149,7 +173,7 @@ final class NexusSortPreviewScreen extends Screen {
     }
 
     private int pageCount() {
-        return Math.max(1, (moves.size() + ROWS_PER_PAGE - 1) / ROWS_PER_PAGE);
+        return Math.max(1, (moves.size() + rowsPerPage() - 1) / rowsPerPage());
     }
 
     private void turnPage(int delta) {
@@ -162,7 +186,7 @@ final class NexusSortPreviewScreen extends Screen {
             return;
         }
         boolean idle = executor == null;
-        profileButton.setMessage(Component.literal("Profil: " + NexusClient.config().profile().label()));
+        profileButton.setMessage(Component.literal("Profil: " + NexusClient.config().profileLabel()));
         profileButton.active = idle;
         if (hotbarButton != null) {
             hotbarButton.setMessage(Component.literal(
@@ -183,6 +207,8 @@ final class NexusSortPreviewScreen extends Screen {
             executor.tick();
             if (executor.state() != SortExecutor.State.RUNNING) {
                 String result = executor.message();
+                NexusHistory.add("Sortierung " + (inventory ? "Inventar" : "Endertruhe"),
+                        NexusClient.config().profileLabel() + ": " + executor.clicksDone() + " Klicks. " + result);
                 executor = null;
                 if (port.stillOpen()) {
                     refresh(result);
@@ -240,27 +266,27 @@ final class NexusSortPreviewScreen extends Screen {
         graphics.fill(left, top, left + PANEL_WIDTH, top + 2, 0xFF35C9FF);
         graphics.drawCenteredString(this.font, this.title, this.width / 2, top + 6, 0xFF7EDFFF);
 
-        int first = page * ROWS_PER_PAGE;
-        int shown = Math.min(ROWS_PER_PAGE, moves.size() - first);
+        int first = page * rowsPerPage();
+        int shown = Math.min(rowsPerPage(), moves.size() - first);
         SortPlanner.Move hovered = null;
         for (int row = 0; row < shown; row++) {
-            int y = top + 154 + row * 10;
+            int y = top + listTop() + row * 10;
             if (mouseX >= left && mouseX < left + PANEL_WIDTH && mouseY >= y && mouseY < y + 10) {
                 hovered = moves.get(first + row);
             }
         }
 
-        graphics.drawString(this.font, "Jetzt", left + 3, top + 44, 0xFF35C9FF, false);
-        graphics.drawString(this.font, "Nach Sortierung", targetLeft, top + 44, 0xFF35C9FF, false);
+        graphics.drawString(this.font, "Jetzt", left + 3, top + 40, 0xFF35C9FF, false);
+        graphics.drawString(this.font, "Nach Sortierung", targetLeft, top + 40, 0xFF35C9FF, false);
         String info = null;
         for (int i = 0; i < port.size(); i++) {
             ItemStack now = port.stack(i);
             ItemStack then = port.preview(target.get(i));
-            if (drawCell(graphics, now, left + 3, top + 55, i, mouseX, mouseY,
+            if (drawCell(graphics, now, left + 3, top + 50, i, mouseX, mouseY,
                     hovered != null && hovered.from() == i ? 0xFFE0A030 : 0xFF1D3358)) {
                 info = ContainerPort.describe(now);
             }
-            if (drawCell(graphics, then, targetLeft, top + 55, i, mouseX, mouseY,
+            if (drawCell(graphics, then, targetLeft, top + 50, i, mouseX, mouseY,
                     hovered != null && hovered.to() == i ? 0xFF3CCB7F : 0xFF1D3358)) {
                 info = ContainerPort.describe(then);
             }
@@ -279,9 +305,12 @@ final class NexusSortPreviewScreen extends Screen {
         } else if (moves.isEmpty()) {
             status = "Bereits sortiert - nichts zu verschieben.";
         } else {
-            status = "Vorschau: " + moves.size() + " Bewegungen, Seite " + (page + 1) + "/" + pageCount();
+            int seconds = estimatedClicks * NexusClient.config().clickDelayTicks() / 20;
+            status = "Vorschau: " + moves.size() + " Bewegungen"
+                    + (estimatedClicks < 0 ? "" : ", ca. " + estimatedClicks + " Klicks / " + seconds + " s")
+                    + ", Seite " + (page + 1) + "/" + pageCount();
         }
-        graphics.drawWordWrap(this.font, Component.literal(status), left + 8, top + 128,
+        graphics.drawWordWrap(this.font, Component.literal(status), left + 8, top + statusTop(),
                 PANEL_WIDTH - 16, 0xFFFFD37A, false);
 
         for (int row = 0; row < shown; row++) {
@@ -289,7 +318,7 @@ final class NexusSortPreviewScreen extends Screen {
             String text = position(move.from()) + " → " + position(move.to()) + ": " + move.count() + "× "
                     + port.preview(current.get(move.from())).getHoverName().getString();
             graphics.drawString(this.font, this.font.plainSubstrByWidth(text, PANEL_WIDTH - 16),
-                    left + 8, top + 154 + row * 10, move.equals(hovered) ? 0xFFFFFFFF : 0xFFB8C4D4, false);
+                    left + 8, top + listTop() + row * 10, move.equals(hovered) ? 0xFFFFFFFF : 0xFFB8C4D4, false);
         }
 
         super.render(graphics, mouseX, mouseY, partialTick);

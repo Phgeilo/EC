@@ -157,7 +157,7 @@ final class NexusShulkerScreen extends Screen {
         String status = !message.isEmpty() ? message
                 : NexusShulkerRunner.running() ? NexusShulkerRunner.status()
                 : shulkers.isEmpty() ? "Keine Shulker in dieser Endertruhe."
-                : "Seite " + (page + 1) + "/" + pageCount() + " - Profil: " + NexusClient.config().profile().label();
+                : "Seite " + (page + 1) + "/" + pageCount() + " - Profil: " + NexusClient.config().profileLabel();
         graphics.drawWordWrap(this.font, Component.literal(status), left + 8, top + 170, PANEL_WIDTH - 16,
                 0xFFFFD37A, false);
         graphics.drawWordWrap(this.font, Component.literal(

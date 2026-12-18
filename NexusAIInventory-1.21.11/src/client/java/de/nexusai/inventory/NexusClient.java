@@ -21,6 +21,17 @@ public final class NexusClient implements ClientModInitializer {
     private static KeyMapping openDashboardKey;
     private static KeyMapping cancelKey;
     private static BlockPos lastEnderChest;
+    private static volatile long enderChestClickMillis = -1;
+
+    /** Millisekunden seit dem letzten Rechtsklick auf eine Endertruhe, -1 wenn keiner (mehr) gilt. */
+    static long millisSinceEnderChestClick() {
+        long time = enderChestClickMillis;
+        return time < 0 ? -1 : System.currentTimeMillis() - time;
+    }
+
+    static void consumeEnderChestClick() {
+        enderChestClickMillis = -1;
+    }
 
     /** Zuletzt per Rechtsklick geöffnete Endertruhe (nur Hinweis, wird vor der Nutzung geprüft). */
     static BlockPos lastEnderChest() {
@@ -52,6 +63,7 @@ public final class NexusClient implements ClientModInitializer {
             if (player instanceof LocalPlayer
                     && level.getBlockState(hit.getBlockPos()).getBlock() instanceof EnderChestBlock) {
                 lastEnderChest = hit.getBlockPos().immutable();
+                enderChestClickMillis = System.currentTimeMillis();
             }
             return InteractionResult.PASS;
         });
@@ -67,6 +79,7 @@ public final class NexusClient implements ClientModInitializer {
                 NexusShulkerRunner.cancel();
             }
             NexusShulkerRunner.tick(client);
+            EnderChestOpener.tick(client);
         });
     }
 }

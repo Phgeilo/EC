@@ -34,18 +34,27 @@ public enum SortProfile {
 
     /** Einträge: Kategorienamen (z. B. FOOD) oder Item-IDs (z. B. minecraft:totem_of_undying). */
     public static List<String> parseOrder(String text) {
-        return Arrays.stream(text.split(",")).map(String::trim).filter(s -> !s.isEmpty())
-                .map(s -> s.contains(":") ? s.toLowerCase(Locale.ROOT) : s.toUpperCase(Locale.ROOT))
-                .toList();
+        return Arrays.stream(text.split(",")).map(SortRule::normalize).filter(s -> !s.isEmpty()).toList();
     }
 
-    /** Kleiner Wert = weiter vorne. Eine genannte Item-ID geht vor ihrer Kategorie. */
+    /** Treffer mit "!" (ans Ende) beginnen hier, damit sie hinter allen anderen landen. */
+    private static final int BACK_BASE = 5000;
+
+    /**
+     * Kleiner Wert = weiter vorne. Genaue Regeln (Item-ID, Textteil) gehen vor Kategorie-Regeln,
+     * innerhalb dieser Gruppen gewinnt die weiter oben stehende Regel.
+     */
     public static int rank(List<String> order, String itemId, ItemCategory category) {
-        int index = order.indexOf(itemId);
-        if (index < 0) {
-            index = order.indexOf(category.name());
+        String path = itemId.substring(itemId.indexOf(':') + 1);
+        for (int pass = 0; pass < 2; pass++) {
+            for (int i = 0; i < order.size(); i++) {
+                SortRule rule = SortRule.parse(order.get(i));
+                if ((rule.kind() == SortRule.Kind.CATEGORY) == (pass == 1) && rule.matches(itemId, path, category)) {
+                    return rule.back() ? BACK_BASE + i : i;
+                }
+            }
         }
-        return index < 0 ? order.size() + category.ordinal() : index;
+        return order.size() + category.ordinal();
     }
 
     public static String sortKey(List<String> order, String itemId, ItemCategory category,

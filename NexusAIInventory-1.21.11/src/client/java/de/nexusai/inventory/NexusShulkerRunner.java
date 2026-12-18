@@ -65,6 +65,7 @@ final class NexusShulkerRunner {
         } else {
             client.player.displayClientMessage(Component.literal("[Nexus] " + controller.phase() + ": "
                     + controller.message()), false);
+            NexusHistory.add("Shulker-Automatik", controller.phase() + ": " + controller.message());
             controller = null;
         }
     }

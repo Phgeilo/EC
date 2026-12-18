@@ -25,6 +25,8 @@ public final class SortExecutionTest {
         executor();
         profiles();
         ShulkerControllerTest.main(args);
+        ConfigAndDetectorTest.main(args);
+        LogicTest.main(args);
         System.out.println("Klickfolgen, Profile, Konfiguration: alle Tests bestanden");
     }
 

@@ -1,4 +1,4 @@
-# Nexus AI Inventory 0.4.0
+# Nexus AI Inventory 0.5.0
 
 Minecraft Java 1.21.11 · Fabric Loader 0.18.1 · Fabric API 0.141.1+1.21.11 · Java 21 · nur Client · keine KI-API, offline.
 
@@ -7,7 +7,8 @@ Minecraft Java 1.21.11 · Fabric Loader 0.18.1 · Fabric API 0.141.1+1.21.11 · 
 | Bereich | Stand |
 |---|---|
 | Manuelle Sortierung (Endertruhe, Inventar, Profile, Vorschau) | aus 0.3.0, in deinem Codespace gebaut |
-| Shulker-Automatik, Phasen 1-6 | **geschrieben, aber nicht gebaut und nicht im Spiel getestet** |
+| Shulker-Automatik, Phasen 1-6 | gebaut (0.4.1 kompiliert in deinem Workflow), **im Spiel nicht getestet** |
+| Neues Dashboard und Sortierlogik-Editor (0.5.0) | **geschrieben, noch nicht gebaut und nicht im Spiel getestet** |
 | Zustandsmaschine gegen simulierte Welt | getestet (Phasen, Verzögerung, Ablehnungen, Abbruch zu jedem Zeitpunkt) |
 | Minecraft-Anbindung (Platzieren, Öffnen, Abbauen) | nur gegen Platzhalter kompiliert, Schnittstellen mit öffentlichen 1.21.11-Quellen abgeglichen |
 
@@ -18,6 +19,26 @@ Die Shulker-Automatik ist standardmäßig **aus**. Bitte in einer Wegwerf-Welt p
 Endertruhe prüfen → Shulker entnehmen (Klicks) → Truhe schließen → freies Feld neben dir suchen → Shulker platzieren (`useItemOn`) → öffnen (`useItemOn`) → mit dem gewählten Profil sortieren (Klicks) → prüfen → schließen → abbauen → Aufnahme prüfen (Inhalt muss identisch sein) → Truhe öffnen → zurücklegen (Klicks) → prüfen → nächste Shulker. Shulker, die leer oder schon sortiert sind, werden bei „Alle“ übersprungen.
 
 Es gibt weder Teleportieren noch lokales Überschreiben noch eigene Pakete. Der Spieler wird nie bewegt; nur die Blickrichtung wird auf das Ziel gedreht.
+
+## Dashboard (Taste O)
+
+Ein selbst gezeichnetes Neon-Dashboard. Links die Module (Seitenleiste einklappbar), rechts der Inhalt mit ausklappbaren Bereichen; das Mausrad scrollt.
+
+| Seite | Inhalt |
+|---|---|
+| Übersicht | Kennzahlen, Schnellstart, laufender Vorgang mit Abbrechen |
+| Endertruhe | Öffnen per Rechtsklick und sortieren oder Shulker verarbeiten; was zuletzt erkannt wurde |
+| Inventar | Sortieren, Hotbar ein/aus |
+| Shulker | Automatik an/aus, Phasen-Limit, Start |
+| Profile | Wählen, neues Profil, bearbeiten |
+| Sortierlogik | Regeln bauen (Kategorie, Item-ID, ID enthält Text), Reihenfolge, „ans Ende“, Import und Export, Live-Vorschau mit deinem Inventar |
+| Tempo | Sicher, Normal, Schnell, Turbo oder Regler von 4 bis 40 Ticks pro Klick |
+| Verlauf | Letzte Vorgänge dieser Sitzung |
+| Einstellungen | Akzentfarbe, Endertruhen-Erkennung, Konfigurationsdatei, Info |
+| Befehle | Die frühere Befehlszeile (`hilfe`, `status`, `profil`, `tempo`, `thema`, `shulker ...`, `abbrechen`) |
+
+### Sortierlogik
+Eine Regelliste wird von oben nach unten gelesen. Genaue Regeln (Item-ID, Textteil) gehen vor Kategorie-Regeln. In der Konfigurationsdatei steht jede Regel als Token: `FOOD` (Kategorie), `minecraft:totem_of_undying` (Item), `~sword` (ID enthält), ein vorangestelltes `!` schiebt Treffer ans Ende.
 
 ## Bedienung
 
@@ -32,7 +53,7 @@ Es gibt weder Teleportieren noch lokales Überschreiben noch eigene Pakete. Der 
 
 ## Einstellungen (`config/nexus_ai_inventory.properties`)
 
-`custom_order`, `click_delay_ticks` (je Klick und Prüfung, bei Lag erhöhen), `shulker_automation`, `shulker_phase_limit`, `look_at_target`, `profile`, `include_hotbar`.
+`custom_order`, `ender_chest_title_keywords`, `userprofile.<Name>`, `active_user_profile`, `ui_theme`, `click_delay_ticks` (je Klick und Prüfung, bei Lag erhöhen), `shulker_automation`, `shulker_phase_limit`, `look_at_target`, `profile`, `include_hotbar`.
 
 ## Einschränkungen durch Minecraft und Server
 

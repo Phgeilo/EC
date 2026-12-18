@@ -24,6 +24,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -140,23 +141,63 @@ final class MinecraftShulkerPort implements ShulkerPort {
     @Override
     public String locateChest() {
         Level level = level();
+        // 1. Endertruhe unter dem Fadenkreuz
+        if (client.hitResult instanceof BlockHitResult aimed && aimed.getType() == HitResult.Type.BLOCK
+                && level.getBlockState(aimed.getBlockPos()).getBlock() instanceof EnderChestBlock
+                && distance(aimed.getBlockPos()) <= 6.0) {
+            chestPos = aimed.getBlockPos().immutable();
+            return null;
+        }
+        // 2. zuletzt per Rechtsklick geöffnet
         BlockPos recorded = NexusClient.lastEnderChest();
         if (recorded != null && level.getBlockState(recorded).getBlock() instanceof EnderChestBlock
                 && distance(recorded) <= 6.0) {
             chestPos = recorded;
             return null;
         }
-        BlockPos found = null;
+        // 3. die nächste Endertruhe, wenn sie deutlich näher ist als die übrigen
+        List<BlockPos> found = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(startFeet.offset(-5, -3, -5), startFeet.offset(5, 3, 5))) {
             if (level.getBlockState(pos).getBlock() instanceof EnderChestBlock) {
-                if (found != null) {
-                    return "Mehrere Endertruhen in der Nähe: öffne die gewünschte direkt per Rechtsklick.";
-                }
-                found = pos.immutable();
+                found.add(pos.immutable());
             }
         }
-        chestPos = found;
-        return found == null ? "Die Endertruhe wurde nicht als Block gefunden." : null;
+        if (found.isEmpty()) {
+            return "Keine Endertruhe in der Nähe. Stelle dich direkt davor.";
+        }
+        found.sort(Comparator.comparingDouble(this::distance));
+        if (found.size() > 1 && distance(found.get(1)) - distance(found.get(0)) < 1.5) {
+            return "Mehrere Endertruhen in der Nähe: schaue die gewünschte direkt an.";
+        }
+        chestPos = found.get(0);
+        return null;
+    }
+
+    /** Vorabprüfung für "Endertruhe öffnen" über das Dashboard. @return Problem oder null */
+    String preflightOpenChest() {
+        LocalPlayer player = client.player;
+        if (player == null || client.level == null || client.gameMode == null) {
+            return "Die Verbindung wurde getrennt.";
+        }
+        if (!player.isAlive() || player.isSpectator()) {
+            return "Im Zuschauermodus oder tot nicht möglich.";
+        }
+        if (player.isShiftKeyDown()) {
+            return "Bitte nicht sneaken: Rechtsklicks würden anders wirken.";
+        }
+        String problem = locateChest();
+        if (problem != null) {
+            return problem;
+        }
+        return sight(chestPos) == null ? "Die Endertruhe ist verdeckt oder weiter als 4 Blöcke entfernt." : null;
+    }
+
+    boolean moved() {
+        return !client.player.blockPosition().equals(startFeet);
+    }
+
+    private int chestSize() {
+        return menu() instanceof ChestMenu chest ? chest.getContainer().getContainerSize() : 27;
     }
 
     private double distance(BlockPos pos) {
@@ -173,7 +214,7 @@ final class MinecraftShulkerPort implements ShulkerPort {
         if (client.player == null || !(menu() instanceof ChestMenu)) {
             return list;
         }
-        for (int i = 0; i < 27; i++) {
+        for (int i = 0; i < chestSize(); i++) {
             ItemStack stack = menu().getSlot(i).getItem();
             if (StackBook.isShulker(stack)) {
                 boolean needsSort;
@@ -200,7 +241,7 @@ final class MinecraftShulkerPort implements ShulkerPort {
 
     @Override
     public int freeChestSlot() {
-        for (int i = 0; i < 27; i++) {
+        for (int i = 0; i < chestSize(); i++) {
             if (menu().getSlot(i).getItem().isEmpty()) {
                 return i;
             }
@@ -398,13 +439,15 @@ final class MinecraftShulkerPort implements ShulkerPort {
         return book.contentTotals(client.player.getInventory().getItem(index));
     }
 
-    /** Slot-Zuordnung für ChestMenu und ShulkerBoxMenu: 0-26 Container, 27-53 Hauptinventar, 54-62 Hotbar. */
+    /** Slot-Zuordnung (n = Kistengröße): 0 bis n-1 Container, danach 27 Plätze Hauptinventar, danach 9 Hotbar. */
     @Override
     public SortExecutor.Port clicks(List<Spot> spots) {
         int[] ids = new int[spots.size()];
         for (int i = 0; i < ids.length; i++) {
             Spot spot = spots.get(i);
-            ids[i] = spot.area() == Area.CHEST ? spot.index() : spot.index() < 9 ? 54 + spot.index() : spot.index() + 18;
+            int size = chestSize();
+            ids[i] = spot.area() == Area.CHEST ? spot.index()
+                    : spot.index() < 9 ? size + 27 + spot.index() : size + spot.index() - 9;
         }
         return new ContainerPort(menu(), ids, book);
     }
